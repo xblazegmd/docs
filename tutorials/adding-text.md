@@ -1,4 +1,4 @@
-# Text
+# Adding Text
 Text is the simplest UI element in GD. If you are able to read this I assume you know what text is, so let's just get straight to the point.
 
 ## Labels
