@@ -1,280 +1,196 @@
 # Buttons
-One of the most common UI elements in GD is the humble **button**. I'm sure you already know what it is, so let's get straight to the point. Buttons are most commonly created using the `CCMenuItemSpriteExtra` class, which is a GD-specific derivation of `CCMenuItemSprite`.
-Creating callbacks with `CCMenuItemSpriteExtra` normally requires writing separate callback functions, which can make UI code unnecessarily verbose. Geode provides `CCMenuItemExt` to solve this. `CCMenuItemExt` is a wrapper around `CCMenuItem` that adds convenient factory methods for creating existing `CCMenuItem` classes with lambda callbacks. For example, `createSpriteExtra` creates a normal `CCMenuItemSpriteExtra`, but lets you define its callback inline instead of writing a separate function. See the `CCMenuItemExt` documentation by clicking [here](https://docs.geode-sdk.org/classes/geode/cocos/CCMenuItemExt) for the full list of available factory methods.
+One of the most common UI elements in GD is the humble **button**. I'm sure you already know what it is, so let's get straight to the point.
 
-You can also use any class that inherits from `CCMenuItem` as a button.
+GD traditionally creates its buttons using the `CCMenuItemSpriteExtra` class, which is a GD-specific derivation of `CCMenuItemSprite`. They are, however, quite tedious to work with. Since they are a `CCMenuItem`, they **must be a child of `CCMenu` in order to work**, and writing callbacks requires making a separate callback function, which can make your code unnecessarily verbose.
 
-Every button that inherits `CCMenuItem` (which both `CCMenuItemSpriteExtra` and the `CCMenuItemExt` wrapper do) **must be a child of a `CCMenu` to work**. This means that if you add a button as a child to a `CCLayer`, you will find that it can't be clicked. If you don't want to make a `CCMenu`, see the [**menuless buttons**](#menuless-buttons) section, which explains Geode's `Button` class.
-For `CCMenuItem`-based buttons, **scale the sprite, not the button**. Scaling the button itself **will cause its scale to reset when it is clicked**. Geode's `Button` class does not have this limitation, so it can be scaled directly.
+To solve this, Geode provides an easy-to-use alternative to `CCMenuItemSpriteExtra` called `geode::Button`. They are not a `CCMenuItem`, so **they do not need to be a child of `CCMenu` to work**. They also do not require a separate callback function, and instead use **lambda callbacks** (see ["Callbacks"](#callbacks) for more info).
 
-The first parameter of `CCMenuItemExt::createSpriteExtra` is a `CCNode*`. This is the display node of the button; it can be any `CCNode`, like a label or even a whole layer, but usually most people use a sprite.
+If you still need to use `CCMenuItemSpriteExtra`, see the [**CCMenuItemSpriteExtra**](#using-ccmenuitemspriteextra) section.
 
-If you want to create a button with some text, the most common option is the `ButtonSprite` class. If you want to create something like a circle button (like the 'New' button in GD), you can either use `CCSprite` or [the Geode-specific `CircleButtonSprite` class](#circle-button-sprites).
-
+## Creating buttons
+Let's say we want to create a button with some text and a standard button background. The most common option is GD's `ButtonSprite` class, however, you can also use Geode's [`ButtonBackgroundSprite`](https://docs.geode-sdk.org/classes/geode/ButtonBackgroundSprite/) class.
 ```cpp
 bool MyLayer::init() {
     // ...
 
-    auto spr = ButtonSprite::create("Hi mom!");
-
-    auto btn = CCMenuItemExt::createSpriteExtra(
-        spr, 
-        nullptr
-    );
-
-    // some CCMenu*
-    menu->addChild(btn);
-
-    // ...
-}
-```
-
-This creates a button with the text `Hi mom!`.
-
-## Callbacks
-Button callbacks are passed as the second parameter to `CCMenuItemExt::createSpriteExtra` as a lambda. If you want to access members of your layer inside the callback, capture `this`. Otherwise, you don't need to capture anything. Here's an example of creating a callback with `CCMenuItemExt::createSpriteExtra`:
-
-```cpp
-class MyLayer : public CCLayer {
-protected:
-    bool init() {
-        // ...
-
-        auto btn = CCMenuItemExt::createSpriteExtra(
-            /* sprite */,
-            [](CCMenuItemSpriteExtra*) {
-                log::info("Button clicked!");
-            }
-        );
-
-        // ...
-    }
-};
-```
-
-## Example
-
-Here is the popular click counter example in cocos2d-x using `CCMenuItemExt`:
-
-```cpp
-class MyLayer : public CCLayer {
-protected:
-    // Class member that stores how many times
-    // the button has been clicked
-    int m_clicked = 0;
-
-    bool init() {
-        if (!CCLayer::init()) return false;
-
-        auto menu = CCMenu::create();
-
-        auto btn = CCMenuItemExt::createSpriteExtra(
-            ButtonSprite::create("Click me!"),
-            [this](CCMenuItemSpriteExtra* sender) { // This is where we add the callback!
-                // Increment the counter.
-                m_clicked++;
-
-                // getNormalImage returns the display node of the button.
-                // Make sure to cast it to the type used by the button.
-                // Only use `static_cast` if you're the one who owns the button, else use `typeinfo_cast`.
-                auto spr = static_cast<ButtonSprite*>(sender->getNormalImage());
-                spr->setString(fmt::format("Clicked {} times", m_clicked).c_str());
-            }
-        );
-
-        btn->setPosition(100.f, 100.f);
-        menu->addChild(btn);
-
-        this->addChild(menu);
-
-        return true;
-    }
-};
-```
-
-## Passing more parameters to callbacks
-One common issue when working with button callbacks is handling situations where you want to pass additional parameters to a function. For example, what if in the click counter example we also wanted to add a decrement button? We could write a separate callback for each button, but that would be unnecessary duplication. Instead, we can simply pass parameters **directly through lambda captures**.
-
-```cpp
-class MyLayer : public CCLayer {
-protected:
-    // Class member that stores how many times
-    // the button has been clicked
-    int m_clicked = 0;
-
-    // Label that displays the number of clicks
-    CCLabelBMFont* m_label = nullptr;
-
-    void updateCounter(int delta) {
-        m_clicked += delta;
-        m_label->setString(fmt::format("Clicked: {}", m_clicked).c_str());
-    }
-
-    bool init() {
-        if (!CCLayer::init()) return false;
-
-        m_label = CCLabelBMFont::create("Clicked: 0", "bigFont.fnt");
-        m_label->setPosition(100.f, 150.f);
-        addChild(m_label);
-
-        auto menu = CCMenu::create();
-
-        // Increment button
-        auto incrementBtn = CCMenuItemExt::createSpriteExtra(
-            ButtonSprite::create("+1"),
-            [this](CCMenuItemSpriteExtra* sender) { updateCounter(1); }
-        );
-        incrementBtn->setPosition(100.f, 100.f);
-        menu->addChild(incrementBtn);
-
-        // Decrement button
-        auto decrementBtn = CCMenuItemExt::createSpriteExtra(
-            ButtonSprite::create("-1"),
-            [this](CCMenuItemSpriteExtra* sender) { updateCounter(-1); }
-        );
-        decrementBtn->setPosition(100.f, 60.f);
-        menu->addChild(decrementBtn);
-
-        addChild(menu);
-
-        return true;
-    }
-};
-```
-
-## Creating toggles
-`CCMenuItemExt` comes with `CCMenuItemToggler` wrappers for creating toggles. One such example is `createTogglerWithStandardSprites`, which automatically places the checkmark sprites for you. Example:
-
-```cpp
-bool MyLayer::init() {
-    if (!CCLayer::init()) return false;
-
-    auto menu = CCMenu::create();
-    addChild(menu);
-
-    auto toggleBtn = CCMenuItemExt::createTogglerWithStandardSprites(
-        1.f, // scale
-        [](CCMenuItemToggler* sender) {
-            if (!sender->isToggled()) { // Due to a quirk, you have to invert the condition.
-                log::info("Button toggled on!");
-            } else {
-                log::info("Button toggled off!");
-            }
-        }
-    );
-    toggleBtn->setPosition(100.f, 100.f);
-    menu->addChild(toggleBtn);
-
-    return true;
-}
-```
-
-# Menuless buttons
-If you don't want to create a `CCMenu` to support callbacks on your button, Geode has a `Button` class for that. This class allows you to create buttons with callbacks without needing a `CCMenu`, since unlike the previous classes, this class does not inherit `CCMenuItem`. See [this page](https://docs.geode-sdk.org/classes/geode/Button/) for all of the create methods available.
-
-```cpp
-bool MyLayer::init() {
-    // ...
+    // This creates our sprite
+    auto btnSpr = ButtonBackgroundSprite::create("Hi mom!", "goldFont.fnt");
 
     // Use `createWithNode` if you want to create the button with a node (`CCNode`).
-    // `ButtonSprite` here is a node.
-    // Other methods take the sprite name as a string.
-    auto btn = Button::createWithNode(
-        ButtonSprite::create("Hi mom!"),
-        [](Button*) { 
-            // do nothing
-        }
-    );
-
-    this->addChild(btn); // Add the button directly to the layer! No need to add it to a menu, and the callback will work! :3
+    // `ButtonBackgroundSprite` here is a node.
+    auto btn = Button::createWithNode(btnSpr, [](Button*) {
+        // This is our callback!
+        log::info("My button was pressed!");
+    });
+    this->addChild(btn);
+    
+    // ...
 }
 ```
 
+This creates a button with the caption `Hi mom!`.
+
+## Using Sprites
+Let's say we instead want to make a button with the standard play button sprite. You *could* make a `CCSprite` and pass it to `Button::createWithNode`, however, you can also use `Button::createWithSprite` and `Button::createWithSpriteFrameName`.
+
+```cpp
+bool MyLayer::init() {
+    // ...
+
+    // If the sprite is in a sprite sheet we use "Button::createWithSpriteFrameName"
+    // "GJ_playBtn2_001" *is* in a sprite sheet so we create the button like this
+    auto btn = Button::createWithSpriteFrameName(
+        "GJ_playBtn2_001.png",
+        [](Button*) {
+            log::info("My button was pressed!");
+        }
+    );
+    this->addChild(btn);
+    
+    // ...
+}
+```
+
+This creates a button with the standard play button sprite.
+
+## Using Labels
+Sometimes when making mods you will find yourself wanting to add clickable text (like the username labels in comments). You *could* make a `geode::Label` and pass it to `Button::createWithNode`, however, you can also use `Button::createWithLabel`.
+
+```cpp
+bool MyLayer::init() {
+    // ...
+     
+    auto btn = Button::createWithLabel(
+        "Here's some text!",
+        "goldFont.fnt", // The label's font
+        [](Button*) {
+            log::info("My button was pressed!");
+        }
+    );
+    this->addChild(btn);
+    
+    // ...
+}
+```
+
+This will create a button with a label as its child. Do note that **this is not the same as using `ButtonSprite` or `ButtonBackgroundSprite`**
+
 ## Callbacks
-Button callbacks are usually passed as the second parameter to the `Button` class (the position of the parameter depends on the create method) in a lambda. If you want to access members of your layer inside the callback, capture `this`. Here's an example on how you can make a callback with `Button::createWithNode`:
+Button callbacks are passed as the last parameter to the `Button` class. `Button` uses **lambda callbacks** instead of the usual menu selector callbacks used in `CCMenuItemSpriteExtra`. Since lambdas are treated as objects, you can also store lambdas as variables.
+
+```cpp
+// "Button*" is required for button callbacks, more info below
+auto cb = [](Button*) {
+    log::info("My precious callback!");
+};
+
+auto btn = Button::createWithNode(
+    /* sprite */,
+    std::move(cb) // You generally don't want to copy a lambda
+);
+```
+
+You can view more info about lambdas [here](https://www.w3schools.com/cpp/cpp_functions_lambda.asp)
+
+### Captures
+Sometimes you'll find yourself wanting to access aditional variables through lambdas. For example, let's say we want to make a basic click counter. For that we would need the callback to increment the click counter by 1 and edit the click counter label. To solve this, we can use **lambda captures**.
+
+All lambdas start with the **capture clause**, which are the square brackets at the beginning of the lambda. In there we can specify all of the variables we want to capture. In this case however we're only interested in capturing the current layer we're in, so we can access its members. So we can capture the `this` pointer to access those members. Here's a basic click counter using captures:
 
 ```cpp
 class MyLayer : public CCLayer {
 protected:
-    bool init() {
-        // ...
-
-        auto btn = Button::createWithNode(
-            /* sprite */,
-            [](Button*) {
-                log::info("Button clicked!");
-            }
-        );
-
-        // ...
-    }
-};
-```
-
-## Example
-
-Here is the popular click counter example in cocos2d-x using `Button`:
-
-```cpp 
-class MyLayer : public CCLayer {
-protected:
-    // Class member that stores how many times
-    // the button has been clicked
-    int m_clicked = 0;
+    int m_counter = 0; // The click counter
+    Label* m_label; // The label that displays the number of clicks
 
     bool init() {
         if (!CCLayer::init()) return false;
 
+        m_label = Label::create("Click the label to start", "bigFont.fnt");
+        m_label->setPosition(100.f, 150.f);
+        this->addChild(m_label);
+
         auto btn = Button::createWithNode(
-            ButtonSprite::create("Click me!"),
-            [this](Button* sender) { // This is where we add the callback!
-                // Increment the counter.
-                m_clicked++;
-
-                // The equivalent of `getNormalImage` in `geode::Button` is `getDisplayNode`.
-                // Works exactly like `getNormalImage`, you cast it with the type used by the button.
-                // Only use `static_cast` if you're the one who owns the button, else use `typeinfo_cast`.
-                auto spr = static_cast<ButtonSprite*>(sender->getDisplayNode());
-                spr->setString(fmt::format("Clicked {} times", m_clicked).c_str());
+            ButtonBackgroundSprite::create("Click me!", "goldFont.fnt"),
+            [this](Button*) {
+                // Since we captured "this" we can now access our class' members!
+                m_counter++;
+                m_label->setText(
+                    fmt::format(
+                        "You clicked {} time{}",
+                        m_counter, m_counter > 1 ? "s" : ""
+                    ),
+                );
             }
-        );
-
+        )
         btn->setPosition(100.f, 100.f);
-        addChild(btn);
+        this->addChild(btn);
 
         return true;
     }
 };
 ```
 
-## Passing more parameters to callbacks
-Just like in the earlier `CCMenuItemExt` example, you may run into cases where a `Button` callback needs extra information beyond the sender itself. For instance, suppose we want to extend the click counter with a decrement button as well; writing a separate function for each button would be redundant, so instead we rely on **lambda captures** to pass in the needed parameters.
+### The Sender
+Button callbacks take in a `Button*` parameter. This is known as **the sender**. The sender is a pointer to the button that triggered the callback. We can use this to modify the button whenever it gets clicked. To demonstrate this, here's the previous click counter example, except this time, **the counter is displayed in the button itself**:
 
 ```cpp
 class MyLayer : public CCLayer {
 protected:
-    // Class member that stores how many times
-    // the button has been clicked
-    int m_clicked = 0;
+    int m_counter = 0;
 
-    // Label that displays the number of clicks
-    CCLabelBMFont* m_label = nullptr;
+    bool init() {
+        if (!CCLayer::init()) return false;
 
+        auto btn = Button::createWithNode(
+            ButtonBackgroundSprite::create("Click me!", "goldFont.fnt"),
+            [this](Button* sender) {
+                m_counter++;
+
+                // Only use "static_cast" if you're the one who owns the button, otherwise use "typeinfo_cast".
+                auto spr = static_cast<ButtonBackgroundSprite*>(sender->getDisplayNode());
+                spr->setString(
+                    fmt::format(
+                        "You clicked {} time{}",
+                        m_counter, m_counter > 1 ? "s" : ""
+                    ),
+                );
+            }
+        )
+        btn->setPosition(100.f, 100.f);
+        this->addChild(btn);
+         
+        return true;
+    }
+};
+```
+
+### "Shared" callbacks
+Sometimes you may run into cases where two buttons do the same thing (but maybe a little bit differently). For instance, suppose we want to extend the click counter with a decrement button as well. You *could* write a separate callback for both, but then if you want to edit something in the callback, you'd have to edit it on **all** callbacks, which would be redundant. You can however make a "shared" callback function which you'd call in every button's callback.
+
+```cpp
+class MyLayer : public CCLayer {
+protected:
+    int m_counter = 0;
+    Label* m_label = nullptr; // Label that displays the number of clicks
+
+    // Our "shared" callback
     void updateCounter(int delta) {
-        m_clicked += delta;
-        m_label->setString(fmt::format("Clicked: {}", m_clicked).c_str());
+        m_counter += delta;
+        m_label->setText(fmt::format("Clicked: {}", m_counter));
     }
 
     bool init() {
         if (!CCLayer::init()) return false;
 
-        m_label = CCLabelBMFont::create("Clicked: 0", "bigFont.fnt");
+        m_label = Label::create("Clicked: 0", "bigFont.fnt");
         m_label->setPosition(100.f, 150.f);
         this->addChild(m_label);
 
         // Increment button
         auto incrementBtn = Button::createWithNode(
             ButtonSprite::create("+1"),
+            // We call our shared callback here
             [this](Button*) { this->updateCounter(1); }
         );
         incrementBtn->setPosition(100.f, 100.f);
@@ -293,7 +209,154 @@ protected:
 };
 ```
 
-# Based button sprites
+## Using CCMenuItemSpriteExtra
+> :information_source: It is **recommended** you use [`CCMenuItemExt`](#ccmenuitemext) for making your own `CCMenuItemSpriteExtra` buttons, as they remove a lot of the boilerplate that comes with menu selectors
+
+Throughout this tutorial we've been using Geode's `Button` class for all of our button needs. However it is still worth knowing how to use GD's `CCMenuItemSpriteExtra` class, or at least the basics of it. This is because **you'll likely have to interact with `CCMenuItemSpriteExtra` (to an extent) when modding** (especially when hooking). Here's an example of a simple button using `CCMenuItemSpriteExtra`:
+
+```cpp
+class MyLayer : public CCLayer {
+protected:
+    bool init() {
+        // ...
+        
+        auto btn = CCMenuItemSpriteExtra::create(
+            ButtonBackgroundSprite::create("Hi mom!", "goldFont.fnt"),
+            this,
+            // CCMenuItemSpriteExtra uses menu selectors for callbacks, more info about them below
+            menu_selector(MyLayer::onButton)
+        );
+
+        // Since "CCMenuItemSpriteExtra" is a "CCMenuItem", we need a "CCMenu" to hold our button
+        auto menu = CCMenu::create();
+        menu->addChild(btn);
+        
+        this->addChild(menu);
+        
+        // ...
+    }
+
+    void onButton(CCObject*) {
+        log::info("My button was pressed!");
+    }
+};
+```
+
+This creates a `CCMenuItemSpriteExtra` with the caption `Hi mom!`.
+
+> :warning: If you want to make a `CCMenuItem` bigger or smaller, **resize the sprite, not the button**. This is because scaling the button itself **will cause its scale to reset when it is clicked**. Geode's `Button` class does not have this limitation and can be scaled directly
+
+## Menu Selectors
+`CCMenuItemSpriteExtra` callbacks are called **menu selectors**, and are passed as the third argument to `CCMenuItemSpriteExtra::create`. Menu selectors are non-static class member functions that return `void` and take a single `CCObject*` parameter. For example, this is a menu selector:
+
+```cpp
+class MyLayer : public CCLayer {
+public:
+    void onButton(CCObject* sender);
+};
+```
+
+While you can call your menu selectors in any way you wish, it is conventional to have all menu selectors' names be in the form of `onAction`. To assign a menu selector to a `CCMenuItem`, you can use the `menu_selector` macro.
+
+```cpp
+auto btn = CCMenuItemSpriteExtra::create(
+    /* sprite */,
+    this,
+    menu_selector(MyLayer::onButton)
+);
+```
+
+### Menu Selector Senders
+
+Just like with Geode's `Button` callbacks, menu selectors also take in a pointer to the button that we clicked, except this time they are passed as a `CCObject`. You can cast it back to `CCMenuItemSpriteExtra` using `static_cast`:
+
+```cpp
+void MyLayer::onButton(CCObject* sender) {
+    auto btn = static_cast<CCMenuItemSpriteExtra*>(sender);
+    // Do something with the button...
+}
+```
+
+### Passing more parameters to menu selectors
+With Geode's `Button` we could call a "shared" callback from our main callback and pass in some extra parameters depending on what button was pressed. We *could* make a menu selector for all of our `CCMenuItem`s and have that call the "shared" callback, however, we can also use **tags**. We can assign a specific tag to our individual buttons, assign them the same menu selector, and access the tag directly from our callback. Here's the previous counter example with tags:
+
+```cpp
+class MyLayer : public CCLayer {
+protected:
+    int m_counter = 0;
+    Label* m_label;
+
+    bool init() {
+        if (!CCLayer::init()) return false;
+
+        m_label = Label::create("Clicked: 0", "bigFont.fnt");
+        m_label->setPosition(100.f, 150.f);
+        this->addChild(m_label);
+
+        auto menu = CCMenu::create();
+
+        // Increment button
+        auto incrementBtn = CCMenuItemSpriteExtra::create(
+            ButtonBackgroundSprite::create("+1", "bigFont.fnt"),
+            this,
+            menu_selector(MyLayer::onUpdateCounter)
+        );
+        // We can pass in a tag to our button
+        incrementBtn->setTag(1);
+        incrementBtn->setPosition(100.f, 100.f);
+        menu->addChild(incrementBtn);
+
+        // Decrement button
+        auto decrementBtn = CCMenuItemSpriteExtra::create(
+            ButtonBackgroundSprite::create("-1", "bigFont.fnt"),
+            this,
+            menu_selector(MyLayer::onUpdateCounter)
+        );
+        decrementBtn->setTag(-1);
+        decrementBtn->setPosition(100.f, 60.f);
+        menu->addChild(decrementBtn);
+
+        this->addChild(menu);
+        return true;
+    }
+
+    void onUpdateCounter(CCObject* sender) {
+        m_counter += sender->getTag();
+        m_label->setText(fmt::format("Clicked: {}", m_counter));
+    }
+};
+```
+
+Tags, however, only work with **integers**. If you want to pass other data types like strings, you should use [`setUserObject`](https://docs.geode-sdk.org/classes/cocos2d/CCNode#setUserObject) instead.
+
+## CCMenuItemExt
+While they work fine for most situations, menu selectors quickly become a bit tedious to work with. If you want to use a `CCMenuItem` but don't want to use menu selectors, Geode offers `CCMenuItemExt`. `CCMenuItemExt` is a wrapper around `CCMenuItem` that adds convenient factory methods to create existing `CCMenuItem` classes with **lambda callbacks**. `CCMenuItemExt` still requires being a child of `CCMenu` to work however, so Geode's `Button` class is still recommended for most cases.
+
+Here's an example of a simple button using `CCMenuItemExt`:
+
+```cpp
+bool MyLayer::init() {
+    // ...
+
+    auto btn = CCMenuItemExt::createSpriteExtra(
+        ButtonBackgroundSprite::create("Hi mom!", "bigFont.fnt"),
+        [](CCMenuItemSpriteExtra*) {
+            log::info("My button was pressed!");
+        }
+    );
+
+    auto menu = CCMenu::create();
+    menu->addChild(btn);
+
+    this->addChild(menu);
+
+    // ...
+}
+```
+
+Callbacks for `CCMenuItemExt` are around the same as Geode's `Button` callbacks (see ["Callbacks"](#callbacks) for more info).
+
+## Based button sprites
 Geode comes with a concept known as **based button sprites**, which are button sprites that come with common GD button backgrounds and let you add your own sprite on top. These are useful for texture packs, as texture packers can just style the bases and don't have to individually make every mod fit their pack's style.
 
 > :information_source: This section only explains how to create based button sprites from a sprite frame name. For other creation methods, check the documentation of each button sprite class.
